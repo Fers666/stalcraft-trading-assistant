@@ -1,6 +1,8 @@
 {
   "permissions": {
     "allow": [
+      "Bash(ssh -i ~/.ssh/sc_prod_deploy *)",
+      "Bash(ssh -i ~/.ssh/sc_prod_deploy * docker compose -f docker-compose.prod.yml exec -T postgres psql *)",
       "PowerShell(docker exec sc_auc-postgres-1 psql -U stalcraft -d stalcraft -c \"SELECT email, password_hash FROM users WHERE email='nestarnarod@gmail.com';\")",
       "PowerShell(docker cp d:\\\\SC_AUC\\\\fix_user.py sc_auc-backend-1:/tmp/fix_user.py)",
       "PowerShell(docker exec sc_auc-backend-1 python /tmp/fix_user.py)",
@@ -756,7 +758,18 @@
       "PowerShell(docker run --rm -v \"d:\\\\SC_AUC\\\\frontend:/app\" -w /app node:20-alpine sh -c \"npm ci 2>&1 | tail -3; npx tsc --noEmit\" 2>&1)",
       "PowerShell(docker run --rm -v \"d:\\\\SC_AUC\\\\frontend:/app\" -w /app node:20-alpine sh -c \"npx tsc --noEmit; echo TSC_EXIT=\\\\$?\" 2>&1 | Select-Object -Last 40)",
       "PowerShell(docker run --rm -v \"d:\\\\SC_AUC\\\\frontend:/app\" -w /app node:20-alpine sh -c 'npx tsc --noEmit && echo \"TYPECHECK_OK\" || echo \"TYPECHECK_FAILED\"' 2>&1)",
-      "PowerShell(docker run --rm -v \"d:\\\\SC_AUC\\\\frontend:/app\" -w /app node:20-alpine sh -c 'npm run build 2>&1 | tail -20' 2>&1)"
+      "PowerShell(docker run --rm -v \"d:\\\\SC_AUC\\\\frontend:/app\" -w /app node:20-alpine sh -c 'npm run build 2>&1 | tail -20' 2>&1)",
+      "Bash(ssh -i ~/.ssh/sc_prod_deploy -o StrictHostKeyChecking=accept-new evgen@161.104.44.231 \"cd ~/app; git pull\")",
+      "Bash(ssh -i ~/.ssh/sc_prod_deploy -o StrictHostKeyChecking=accept-new -o ConnectTimeout=20 evgen@161.104.44.231 \"docker exec app-rabbitmq-1 rabbitmqctl list_queues name messages consumers\")",
+      "Bash(ssh -i ~/.ssh/sc_prod_deploy -o StrictHostKeyChecking=accept-new -o ConnectTimeout=20 evgen@161.104.44.231 \"docker stats --no-stream --format '{{.Name}} {{.CPUPerc}}' app-rabbitmq-1 app-worker-1 app-postgres-1\")",
+      "Bash(ssh -i ~/.ssh/sc_prod_deploy -o StrictHostKeyChecking=accept-new -o ConnectTimeout=20 evgen@161.104.44.231 \"cd ~/app && docker compose -f docker-compose.prod.yml logs worker --since 70m --no-log-prefix\")",
+      "Bash(ssh -i ~/.ssh/sc_prod_deploy -o StrictHostKeyChecking=accept-new -o ConnectTimeout=20 evgen@161.104.44.231 \"docker exec app-redis-1 redis-cli llen collector; docker exec app-redis-1 redis-cli llen celery; docker exec app-redis-1 redis-cli info clients\")",
+      "PowerShell(ssh -i $env:USERPROFILE\\\\.ssh\\\\sc_prod_deploy -o StrictHostKeyChecking=accept-new -o ConnectTimeout=20 evgen@161.104.44.231 \"cd ~/app && docker compose -f docker-compose.prod.yml build worker scheduler\" | Select-Object -Last 12)",
+      "PowerShell(ssh -i $env:USERPROFILE\\\\.ssh\\\\sc_prod_deploy -o StrictHostKeyChecking=accept-new -o ConnectTimeout=20 evgen@161.104.44.231 \"cd ~/app && docker compose -f docker-compose.prod.yml up -d worker scheduler\" | Select-Object -Last 10)",
+      "Bash(ssh -i ~/.ssh/sc_prod_deploy -o StrictHostKeyChecking=accept-new -o ConnectTimeout=20 evgen@161.104.44.231 \"cd ~/app && docker compose -f docker-compose.prod.yml exec -T worker celery -A app.tasks.celery_app purge -f -Q collector\")",
+      "Bash(ssh -i ~/.ssh/sc_prod_deploy -o StrictHostKeyChecking=accept-new -o ConnectTimeout=20 evgen@161.104.44.231 \"docker exec app-redis-1 redis-cli llen collector; docker stats --no-stream --format '{{.Name}} {{.CPUPerc}}' app-worker-1 app-postgres-1 app-redis-1; uptime\")",
+      "Bash(ssh -i ~/.ssh/sc_prod_deploy -o StrictHostKeyChecking=accept-new evgen@161.104.44.231 \"cd ~/app && docker compose -f docker-compose.prod.yml exec -T postgres psql -U stalcraft -d stalcraft -v ON_ERROR_STOP=0 -f -\")",
+      "Bash(python -c \"import ast; ast.parse\\(open\\('app/tasks/feed_collector.py',encoding='utf-8'\\).read\\(\\)\\); print\\('syntax ok'\\)\")"
     ],
     "additionalDirectories": [
       "\\tmp",
