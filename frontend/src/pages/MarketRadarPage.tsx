@@ -11,6 +11,7 @@ import Kick from '../components/ui/Kick'
 import ItemIcon from '../components/ui/ItemIcon'
 import QualityChip from '../components/ui/QualityChip'
 import PageLock from '../components/ui/PageLock'
+import RadarItemCard, { type RadarCardItem } from '../components/RadarItemCard'
 import { useToast } from '../components/ui/Toast'
 
 const QLT_NAMES: Record<number, string> = {
@@ -20,13 +21,7 @@ const QLT_NAMES: Record<number, string> = {
 
 const PAGE_SIZE = 20
 
-interface MarketRadarItem {
-  item_id: string
-  quality_filter: number | null
-  enchant_filter: number | null
-  name_ru: string | null
-  name_en: string | null
-  icon_path: string | null
+interface MarketRadarItem extends RadarCardItem {
   watchers_count: number
   new_watchers_24h: number
   avg_price_24h: number | null
@@ -141,6 +136,7 @@ function SkeletonRows() {
 
 export default function MarketRadarPage() {
   const navigate = useNavigate()
+  const [selectedItem, setSelectedItem] = useState<MarketRadarItem | null>(null)
   const { showToast } = useToast()
   const hasAddon = useAuthStore(s => s.user?.has_market_radar_addon ?? false)
 
@@ -209,7 +205,6 @@ export default function MarketRadarPage() {
     enchant_filter: it.enchant_filter,
   })
   const openLots = (it: MarketRadarItem) => navigate('/app/lots', { state: navState(it) })
-  const openCard = (it: MarketRadarItem) => navigate('/app/monitoring', { state: navState(it) })
 
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: '12px', minWidth: 0 }}>
@@ -415,7 +410,11 @@ export default function MarketRadarPage() {
                     </Button>
                     <Button
                       variant="outlined" size="small"
-                      onClick={(e) => { e.stopPropagation(); openCard(it) }}
+                      onClick={(e) => {
+                        e.stopPropagation()
+                        e.currentTarget.focus({ preventScroll: true })
+                        setSelectedItem(it)
+                      }}
                       sx={{ height: 24, minWidth: 0, padding: '0 9px', fontFamily: tokens.fontHead, fontWeight: 600, fontSize: fs.f11, letterSpacing: '0.06em', textTransform: 'uppercase' }}
                     >
                       Карточка
@@ -463,6 +462,9 @@ export default function MarketRadarPage() {
           </Box>
         )}
       </Panel>
+      {selectedItem && (
+        <RadarItemCard item={selectedItem} onClose={() => setSelectedItem(null)} />
+      )}
     </Box>
   )
 }

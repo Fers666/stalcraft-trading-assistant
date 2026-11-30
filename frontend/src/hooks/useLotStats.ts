@@ -275,6 +275,8 @@ function feedToSignals(data: any): SignalsData | null {
   }
 }
 
+export type LotStatsSource = 'watchlist' | 'feed' | 'radar'
+
 export interface UseLotStatsParams {
   itemId: string
   region: string
@@ -284,21 +286,23 @@ export interface UseLotStatsParams {
   /** Режим цен продажи: текущие sell_options ('current') или от медианы 7д ('median'). */
   lotMode: 'current' | 'median'
   /**
-   * Откуда брать «выгодные лоты».
+   * Источник статистики и выгодных лотов.
    *
    * 'watchlist' (по умолчанию) — /monitoring/signals/{id}: ключ Redis содержит
    * user_id и пишется только по активным записям «Избранного».
+   * 'radar' — только глобальная статистика из /monitoring/item.
    * 'feed' — /feed/lots: для «Ленты артефактов», где предмет у пользователя не
    * отслеживается и watchlist-сигналы всегда пусты, из-за чего карточка ушла бы
    * в деградированный клиентский фоллбек и разошлась бы с таблицей ленты.
    */
-  signalsSource?: 'watchlist' | 'feed'
+  signalsSource?: LotStatsSource
 }
 
 export interface UseLotStatsResult {
   stats: MarketStats | null
   lots: LotItem[]
   loading: boolean
+  statsError: boolean
   /** Опции текущего режима (lotMode) — единый источник для таблицы и «Вариантов продажи». */
   sellOptions: SellOption[] | null
   sellOptionsAreCurrent: boolean
@@ -326,6 +330,7 @@ export function useLotStats({
   const [lots, setLots]       = useState<LotItem[]>([])
   const [signals, setSignals] = useState<SignalsData | null>(null)
   const [loading, setLoading] = useState(true)
+  const [statsError, setStatsError] = useState(false)
 
   const statsWindows = useAuthStore(s => s.user?.stats_windows)
   const sellOptionsLocked = !statsWindows?.includes('7d')
@@ -336,6 +341,20 @@ export function useLotStats({
     const params: Record<string, string | number> = { region }
     if (qualityFilter !== null) params.quality_filter = qualityFilter
     if (enchantFilter !== null) params.enchant_filter = enchantFilter
+
+    if (signalsSource === 'radar') {
+      const controller = new AbortController()
+      setLoading(true)
+      setStats(null)
+      setStatsError(false)
+      api.get<MarketStats>('/monitoring/item/' + itemId, { params, signal: controller.signal })
+        .then(({ data }) => { if (!controller.signal.aborted) setStats(data) })
+        .catch((error: { response?: { status?: number } }) => {
+          if (!controller.signal.aborted) setStatsError(error.response?.status !== 404)
+        })
+        .finally(() => { if (!controller.signal.aborted) setLoading(false) })
+      return () => controller.abort()
+    }
 
     const feedParams: Record<string, string | number> = { item_id: itemId, page_size: 100 }
     if (qualityFilter !== null) feedParams.qlt = qualityFilter
@@ -604,7 +623,7 @@ export function useLotStats({
     }, null)
 
   return {
-    stats, lots, loading,
+    stats, lots, loading, statsError,
     sellOptions, sellOptionsAreCurrent, sellPrices, trend, median24h,
     profitableLots, totalFilteredLots, cheapestBuy,
     riskKey, riskKey30, risk, risk30,

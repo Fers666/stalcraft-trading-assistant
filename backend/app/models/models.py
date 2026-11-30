@@ -77,11 +77,12 @@ class MasterItem(Base):
     bind_state          = Column(String(30))    # status.state из GitHub: NONE/NON_DROP/PERSONAL_ON_USE/PERSONAL_ON_GET/PERSONAL_DROP_ON_GET
     can_be_batch_traded = Column(Boolean, default=True)
     # Реальная торгуемость по данным Stalcraft API (задача audit_auction_status):
-    # NULL = ещё не проверено, TRUE = торгуется, FALSE = не появляется на аукционе.
+    # NULL = статус не установлен, TRUE = торгуется, FALSE = не появляется на аукционе.
     on_auction          = Column(Boolean, nullable=True)
     auction_checked_at  = Column(DateTime(timezone=True), nullable=True)   # момент последней проверки через API
     history_total       = Column(Integer, nullable=True)                   # последний замер total из /history (отладка)
     lots_total          = Column(Integer, nullable=True)                   # последний замер total из /lots (отладка)
+    first_seen_at       = Column(DateTime(timezone=True), nullable=True, server_default=func.now())
     last_updated        = Column(DateTime(timezone=True), server_default=func.now())
 
     __table_args__ = (

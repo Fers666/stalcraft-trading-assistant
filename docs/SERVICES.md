@@ -980,13 +980,14 @@ Token Bucket алгоритм для соблюдения лимита Stalcraft
 1. `/history` (cost 2): `history_total > 0` → `on_auction = TRUE`, `/lots` НЕ запрашивается
    (`lots_total = NULL`). История продаж = торгуется (в т.ч. редкие/сезонные без активных лотов).
 2. иначе `/lots` (cost 2): `lots_total > 0` → `TRUE` (новый предмет, выставлен, ещё не продан);
-   оба `0` → `FALSE` (ни истории, ни лотов).
+   оба `0` → `FALSE` после 7 дней с первого появления или при неизвестной дате.
+   В первые 7 дней успешный ответ `0/0` сохраняет прежний статус и обновляет счётчики и время проверки.
 - **404** от API → валидный `FALSE` (`history_total = lots_total = 0`).
 - **Транзиентная ошибка** (5xx/таймаут/сеть/неожиданный 429) → до 2 ретраев с backoff (2s, 5s);
-  при неудаче предмет остаётся `on_auction = NULL` (НЕ пишется FALSE) и попадёт в следующий прогон.
+  при неудаче сохраняются прежний статус и время проверки. Предмет со статусом `NULL` попадёт в следующий обычный прогон.
 
 **Параметры задачи** (`audit_auction_status(force_recheck=False, stale_days=None, limit=None)`):
-- без параметров — resumable-прогон `WHERE on_auction IS NULL` (только непроверенные);
+- без параметров — resumable-прогон `WHERE on_auction IS NULL` (без вердикта, в том числе свежие предметы с `0/0`);
 - `force_recheck=True` — перепроверить ВСЕ предметы;
 - `stale_days=N` — `on_auction IS NULL OR auction_checked_at < now() - N дней` (периодический ре-чек);
 - `limit=N` — обработать не более N предметов (тестовый прогон).
@@ -1003,7 +1004,7 @@ Region — `settings.stalcraft_region` (`RU`), аукцион пер-регио�
 | Метод | URL | Описание |
 |-------|-----|----------|
 | POST | `/api/v1/admin/audit-auction-status` | Ставит задачу в очередь (`audit_auction_status.delay(...)`), тело `{force_recheck?, stale_days?, limit?}` опционально; отдаёт `{status: "queued", task_id}` |
-| GET | `/api/v1/admin/audit-auction-status` | Прогресс из БД: `total`, `checked` (`on_auction` NOT NULL), `on_auction_true`, `on_auction_false`, `pending` (NULL), `last_checked_at` |
+| GET | `/api/v1/admin/audit-auction-status` | Прогресс из БД: `total`, `checked` (`on_auction` NOT NULL), `on_auction_true`, `on_auction_false`, `pending` (вердикт отсутствует), `last_checked_at` (включая успешные проверки без вердикта) |
 
 Периодического beat НЕТ (по решению пользователя) — после `POST /items/refresh-catalog`
 дёргать бэкфилл вручную для новых предметов (у них `on_auction IS NULL`).

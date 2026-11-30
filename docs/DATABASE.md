@@ -100,7 +100,8 @@ ORM: SQLAlchemy 2.0 async. Миграции: Alembic.
 | `icon_path` | varchar, nullable | Путь к иконке внутри каталога EXBO (напр. `/icons/artefact/electrophysical/9nd0.png`) либо локальный `/arsenal-icons/{item_id}.webp`. Полный URL собирает `iconUrl()` (`frontend/src/utils/i18n.ts`); `NULL` → фолбэк-буква в цвете качества |
 | `can_be_batch_traded` | bool | Можно ли торговать пачками (false для оружия, брони) |
 | `last_updated` | timestamptz | Дата последней синхронизации с GitHub |
-| `on_auction` | bool, nullable | Реальная торгуемость по данным Stalcraft API (миграция 0036). `NULL` = ещё не проверено, `TRUE` = торгуется, `FALSE` = не появляется на аукционе. Заполняется задачей `audit_auction_status` (см. `docs/SERVICES.md`) |
+| `first_seen_at` | timestamptz, nullable | Первое появление в каталоге. Новые строки получают `now()` при вставке, повторная синхронизация дату сохраняет. Для 22 предметов от 2026-11-30 известна дата импорта. У остальных старых строк дата неизвестна. |
+| `on_auction` | bool, nullable | Реальная торгуемость по данным Stalcraft API (миграция 0036). `NULL` = вердикт ещё не вынесен, `TRUE` = торгуется, `FALSE` = не появляется на аукционе. Заполняется задачей `audit_auction_status` (см. `docs/SERVICES.md`) |
 | `auction_checked_at` | timestamptz, nullable | Момент последней проверки через API (resumable-прогон + периодический ре-чек) |
 | `history_total` | integer, nullable | Последний замер `total` из `/history` (аудит/отладка) |
 | `lots_total` | integer, nullable | Последний замер `total` из `/lots` (аудит/отладка; `NULL`, если `/lots` не запрашивался — история уже дала `>0`) |
@@ -908,6 +909,7 @@ NULL` (без предиката индекс распух бы на всех ж
 
 | `0046_sale_survival_class.py` | `sale_survival.class` (varchar(8), NOT NULL) — измерение «класс предмета» (`artefact` / `gear`) после расширения набора ленты на снаряжение; уникальный индекс `uq_sale_survival` пересоздан как `(class, feature, bucket, horizon_h)`. Бэкфилла нет: существующие строки посчитаны по артефактам и получают `'artefact'` через временный `server_default`, снимаемый в той же миграции. `downgrade` **удаляет** строки `class <> 'artefact'` — без измерения они неотличимы от артефактных. **На проде применена** (проверено 2026-08-21: до выкатки `0048` `alembic current` показывал `0047`) |
 | `0048_feed_tier_used.py` | `feed_lots.tier_used` (varchar(10), NOT NULL, `server_default='fast'`) — тир продажи, которым лот прошёл в ленту. Бэкфилл не нужен: `feed_lots` — снимок, полностью перезаписываемый каждую минуту; умолчание стоит только ради окна между миграцией и запуском нового образа. ⚠ **Применять строго ДО запуска нового образа** (то же правило, что у `0039`): модель `FeedLot` объявляет колонку, без неё падает любой ORM-SELECT ленты. **На проде применена 2026-08-21** |
+| `0050_catalog_first_seen_at.py` | Добавляет `master_items.first_seen_at` и дату импорта для 22 известных ID. Применить до запуска нового backend-образа, который читает эту колонку. |
 
 > Орфанная пара `c7bfc1ffa62c_add_feed_watchlist.py` / `e8a3d1f5c920_drop_feed_watchlist.py` — добавлена и откатана в тот же день (2026-06-11, вторая попытка "Ленты", таблица `feed_watchlist`), без следа в текущей схеме.
 

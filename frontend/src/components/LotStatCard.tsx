@@ -9,7 +9,7 @@ import DeleteIcon from '@mui/icons-material/Delete'
 import { formatLastUpdate, qualityColor, iconUrl } from '../utils/i18n'
 import { fmtN, fmtP } from '../utils/format'
 import { tokens, fs } from '../theme'
-import { useLotStats, QLT_NAMES } from '../hooks/useLotStats'
+import { useLotStats, type LotStatsSource, QLT_NAMES } from '../hooks/useLotStats'
 import Kick from './ui/Kick'
 import TrendBadge from './ui/TrendBadge'
 import LockIcon from './ui/LockIcon'
@@ -72,8 +72,8 @@ export interface LotStatCardProps {
   onDelete?: () => void
   /** Кикер шапки. По умолчанию «Избранное · {region}» — в «Ленте» это не «Избранное». */
   kicker?: React.ReactNode
-  /** Источник «выгодных лотов»: watchlist-сигналы или /feed/lots (см. useLotStats). */
-  signalsSource?: 'watchlist' | 'feed'
+  /** Источник данных карточки (см. useLotStats). */
+  signalsSource?: LotStatsSource
 }
 
 export default function LotStatCard({
@@ -95,10 +95,11 @@ export default function LotStatCard({
 
   // Единый дата-слой карточки (десктоп и мобайл делят useLotStats → идентичный расчёт)
   const {
-    stats, lots, loading, sellOptions, sellOptionsAreCurrent, sellPrices, trend, median24h,
+    stats, lots, loading, statsError, sellOptions, sellOptionsAreCurrent, sellPrices, trend, median24h,
     profitableLots, totalFilteredLots,
     cheapestBuy, risk, risk30, sellOptionsLocked, risk30Locked, lastUpdated,
   } = useLotStats({ itemId, region, qualityFilter, enchantFilter, minProfitMarginPercent, lotMode, signalsSource })
+  const radarStatsOnly = signalsSource === 'radar'
 
   // Сброс выбора базового лота при изменении состава списка. Завязка на сам
   // массив сбрасывала бы выбор каждые 30с — он новый на каждом поллинге.
@@ -159,17 +160,17 @@ export default function LotStatCard({
     if (!stats) return []
     const m: StatusMetric[] = []
     if (stats.sales_volume_7d != null) m.push({ label: 'Продаж 7д', value: fmtN(stats.sales_volume_7d), unit: 'шт' })
-    m.push({ label: 'Лотов на рынке', value: fmtN(totalFilteredLots) })
+    if (!radarStatsOnly) m.push({ label: 'Лотов на рынке', value: fmtN(totalFilteredLots) })
     if (sellHour != null) m.push({ label: 'Продавать', value: `${sellDay ? `${DAYS_RU[sellDay] ?? sellDay} ` : ''}${String(sellHour).padStart(2, '0')}:00`, tone: 'g' })
     if (buyHour != null) m.push({ label: 'Покупать', value: `${buyDay ? `${DAYS_RU[buyDay] ?? buyDay} ` : ''}${String(buyHour).padStart(2, '0')}:00`, tone: 'a' })
     if (stats.avg_sell_time_hours != null) m.push({ label: 'Ср. время продажи', value: `~${(Math.round(stats.avg_sell_time_hours * 10) / 10).toLocaleString('ru-RU')}`, unit: 'ч' })
     const upd = formatLastUpdate(lastUpdated)
     if (upd) m.push({ label: 'Обновлено', value: upd })
     return m
-  }, [stats, totalFilteredLots, sellHour, buyHour, sellDay, buyDay, lastUpdated])
+  }, [stats, radarStatsOnly, totalFilteredLots, sellHour, buyHour, sellDay, buyDay, lastUpdated])
 
   if (loading) return (
-    <Card sx={{ width: fullWidth ? '100%' : 520 }}>
+    <Card role={radarStatsOnly ? 'status' : undefined} aria-label={radarStatsOnly ? 'Загружается статистика' : undefined} sx={{ width: fullWidth ? '100%' : 520 }}>
       <Box sx={{ p: 2, display: 'flex', flexDirection: 'column', gap: 1.5 }}>
         <Skeleton variant="rectangular" height={72} sx={{ bgcolor: tokens.bg2 }} />
         <Skeleton variant="rectangular" height={52} sx={{ bgcolor: tokens.bg2 }} />
@@ -193,7 +194,7 @@ export default function LotStatCard({
             sx={{ fontFamily: tokens.fontHead, fontWeight: 700, fontSize: fs.f26, letterSpacing: '0.03em', lineHeight: 1.05, mt: '3px' }}
           >
             {itemName}
-            {enchantFilter != null && enchantFilter > 0 && (
+            {enchantFilter != null && (enchantFilter > 0 || radarStatsOnly) && (
               <Box component="span" className="mono" sx={{ ml: 1, fontSize: fs.f16, color: tokens.goldAccent, fontWeight: 700 }}>
                 +{enchantFilter}
               </Box>
@@ -294,12 +295,12 @@ export default function LotStatCard({
       {stats && (
         <Box sx={{
           display: 'grid',
-          gridTemplateColumns: fullWidth ? { xs: '1fr', md: 'minmax(0,1.15fr) minmax(0,1fr)' } : '1fr',
+          gridTemplateColumns: fullWidth && !radarStatsOnly ? { xs: '1fr', md: 'minmax(0,1.15fr) minmax(0,1fr)' } : '1fr',
           gap: '1px', background: tokens.border, borderTop: `1px solid ${tokens.border}`,
         }}>
 
           {/* ── ① Выгодные лоты ──────────────────────────────────── */}
-          <Box sx={CELL_SX}>
+          {!radarStatsOnly && <Box sx={CELL_SX}>
             <Box sx={{ display: 'flex', alignItems: 'center', gap: '10px', minHeight: 24, mb: '10px' }}>
               <Box component="h2" sx={SEC_H_SX}>Выгодные лоты</Box>
               <Box component="span" className="mono" sx={{
@@ -472,10 +473,10 @@ export default function LotStatCard({
                 )}
               </>
             )}
-          </Box>
+          </Box>}
 
           {/* ── ② Динамика цен (графики + табы окон) ──────────────── */}
-          <Box sx={CELL_SX}>
+          {!radarStatsOnly && <Box sx={CELL_SX}>
             <SalesHistoryCharts
               itemId={itemId}
               region={region}
@@ -485,7 +486,7 @@ export default function LotStatCard({
               median24h={median24h ?? undefined}
               onWindowMedian={setWinMedian}
             />
-          </Box>
+          </Box>}
 
           {/* ── ③ Варианты продажи ───────────────────────────────── */}
           <Box sx={CELL_SX}>
@@ -690,6 +691,12 @@ export default function LotStatCard({
           </Box>
 
         </Box>
+      )}
+
+      {radarStatsOnly && !stats && (
+        <Typography role={statsError ? 'alert' : 'status'} sx={{ p: 2, fontSize: fs.f12, color: tokens.text2 }}>
+          {statsError ? 'Не удалось загрузить статистику' : 'По этому предмету пока нет статистики для RU'}
+        </Typography>
       )}
 
       {!stats && lots.length > 0 && (
