@@ -17,6 +17,8 @@
 
 | ТЗ | Статус | Дата | Что важно знать |
 |----|--------|------|-----------------|
+| [audit-fresh-catalog-items.md](audit-fresh-catalog-items.md) | ✅ | 2026-11-30 | Семидневное окно для свежих предметов при аудите |
+| [radar-selected-item-card.md](radar-selected-item-card.md) | ✅ | 2026-11-30 | Карточка выбранной строки Радара со статистикой RU |
 | [survival-liquidity-stratum.md](survival-liquidity-stratum.md) | ⏸ | ТЗ 2026-08-29 | Добавлять ли ликвидность варианта третьим измерением страты кривой дожития (сейчас прогноз читается по `(item_class, feature, bucket, horizon_h)`, и «Магма» с «Гелием» получают один и тот же прогноз при шестикратной разнице оборачиваемости). Начинается с замера — §4; §12 содержит открытые вопросы к пользователю |
 | [profitability-criteria-unification.md](profitability-criteria-unification.md) | ⚠️ | 2026-08-22 | Единый критерий выгодности. **Ось «допуск по трём тирам» для сигналов Избранного отменена 2026-08-24** — сигналы снова только `fast` (`SIGNAL_TIERS`). Формула и ранжирование по `ev_profit` остались общими |
 | [feed-card-tier-price-mismatch.md](feed-card-tier-price-mismatch.md) | ✅ | 2026-08-22 | Карточка «Ленты» считала прибыль по чужому тиру; коммит `bcc1a79` |

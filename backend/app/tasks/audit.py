@@ -25,17 +25,20 @@ logger = logging.getLogger(__name__)
 AUDIT_REQUEST_DELAY = 1.5          # секунд между предметами
 AUDIT_ITEM_RETRIES = 2             # ретраев на один предмет при транзиентной ошибке
 AUDIT_RETRY_BACKOFF = (2, 5)       # backoff по ретраям, сек
+AUDIT_NEW_ITEM_GRACE_PERIOD = timedelta(days=7)
 AUDIT_PROGRESS_EVERY = 50          # логировать прогресс каждые N предметов
 
 
-async def _classify_item(client, item_id: str, region: str, redis_client) -> tuple[bool, int, int | None]:
+async def _classify_item(
+    client, item_id: str, region: str, redis_client,
+) -> tuple[bool, int, int | None, bool]:
     """
     Критерий торгуемости (экономия запросов — /history первым):
       1. /history (cost 2): history_total>0 → TRUE, /lots не запрашиваем.
-      2. иначе /lots (cost 2): lots_total>0 → TRUE, оба 0 → FALSE.
+      2. иначе /lots (cost 2): lots_total>0 → TRUE, оба 0 → FALSE (без учёта возраста предмета).
 
-    Возвращает (on_auction, history_total, lots_total | None).
-    404 (предмета нет в системе аукциона) → валидный (False, 0, 0).
+    Возвращает (on_auction, history_total, lots_total | None, not_found).
+    404 (предмета нет в системе аукциона) → валидный (False, 0, 0, True).
     Транзиентные ошибки (5xx/таймаут/сеть/429) пробрасываются наружу для ретрая.
     """
     try:
@@ -43,15 +46,15 @@ async def _classify_item(client, item_id: str, region: str, redis_client) -> tup
         history_total = int(history.get("total", 0))
         if history_total > 0:
             # Была история продаж → торгуется (в т.ч. редкие/сезонные без активных лотов).
-            return True, history_total, None
+            return True, history_total, None, False
 
         lots = await client.get_auction_lots(item_id, region, redis_client=redis_client)
         lots_total = int(lots.get("total", 0))
         # Нет истории, но есть активные лоты → новый предмет, выставлен, ещё не продан.
-        return lots_total > 0, history_total, lots_total
+        return lots_total > 0, history_total, lots_total, False
     except httpx.HTTPStatusError as e:
         if e.response.status_code == 404:
-            return False, 0, 0
+            return False, 0, 0, True
         raise
 
 
@@ -84,7 +87,7 @@ def audit_auction_status(self, force_recheck: bool = False, stale_days: int | No
         # Один Redis-клиент на весь прогон — передаётся в get_auction_lots (rate limiter).
         redis_client = aioredis.from_url(settings.redis_url, decode_responses=True)
 
-        stats = {"checked": 0, "true": 0, "false": 0, "errors": 0}
+        stats = {"checked": 0, "true": 0, "false": 0, "deferred": 0, "errors": 0}
         try:
             async with get_db_session() as db:
                 query = select(MasterItem)
@@ -124,27 +127,36 @@ def audit_auction_status(self, force_recheck: bool = False, stale_days: int | No
                                 )
                                 await asyncio.sleep(backoff)
                             else:
-                                # Не пишем FALSE — оставляем on_auction=NULL, предмет попадёт в следующий прогон.
+                                # При ошибке сохраняем предыдущий результат аудита.
                                 logger.error(
-                                    f"audit: {item.item_id} оставлен NULL после "
+                                    f"audit: {item.item_id} статус не обновлён после "
                                     f"{AUDIT_ITEM_RETRIES + 1} попыток: {e}"
                                 )
                                 stats["errors"] += 1
 
                     if result is not None:
-                        on_auction, history_total, lots_total = result
-                        item.on_auction = on_auction
+                        on_auction, history_total, lots_total, not_found = result
+                        checked_at = datetime.now(timezone.utc)
+                        if (
+                            not not_found
+                            and history_total == lots_total == 0
+                            and item.first_seen_at is not None
+                            and checked_at - item.first_seen_at < AUDIT_NEW_ITEM_GRACE_PERIOD
+                        ):
+                            stats["deferred"] += 1
+                        else:
+                            item.on_auction = on_auction
+                            stats["true" if on_auction else "false"] += 1
                         item.history_total = history_total
                         item.lots_total = lots_total
-                        item.auction_checked_at = datetime.now(timezone.utc)
+                        item.auction_checked_at = checked_at
                         await db.commit()  # покоммитный прогресс — устойчивость к рестарту
                         stats["checked"] += 1
-                        stats["true" if on_auction else "false"] += 1
 
                     if (idx + 1) % AUDIT_PROGRESS_EVERY == 0:
                         logger.info(
                             f"audit: прогресс {idx + 1}/{total} "
-                            f"TRUE={stats['true']} FALSE={stats['false']} errors={stats['errors']}"
+                            f"TRUE={stats['true']} FALSE={stats['false']} deferred={stats['deferred']} errors={stats['errors']}"
                         )
 
                     if idx < total - 1:
@@ -152,7 +164,7 @@ def audit_auction_status(self, force_recheck: bool = False, stale_days: int | No
 
                 logger.info(
                     f"audit_auction_status: завершено checked={stats['checked']}/{total} "
-                    f"TRUE={stats['true']} FALSE={stats['false']} errors={stats['errors']}"
+                    f"TRUE={stats['true']} FALSE={stats['false']} deferred={stats['deferred']} errors={stats['errors']}"
                 )
         finally:
             await redis_client.aclose()

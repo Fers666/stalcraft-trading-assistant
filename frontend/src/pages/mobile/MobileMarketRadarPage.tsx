@@ -10,12 +10,13 @@ import Kick from '../../components/ui/Kick'
 import ItemIcon from '../../components/ui/ItemIcon'
 import QualityChip from '../../components/ui/QualityChip'
 import PageLock from '../../components/ui/PageLock'
+import RadarItemCard, { type RadarCardItem } from '../../components/RadarItemCard'
 import { useToast } from '../../components/ui/Toast'
 import DCard from '../../components/mobile/ui/DCard'
 
 // Радар рынка (мобайл) — рейтинг-DCard вместо фиксированных колонок ~820px
 // (десктоп MarketRadarPage). Тот же эндпоинт /market-radar/, тот же гейт аддона
-// has_market_radar_addon → PageLock. Действия «Лоты»/«Карточка» — навигация с state.
+// has_market_radar_addon → PageLock. «Лоты» открывают поиск, «Карточка» — статистику выбранного предмета.
 
 const QLT_NAMES: Record<number, string> = {
   0: 'Обычный', 1: 'Необычный', 2: 'Особый',
@@ -23,13 +24,7 @@ const QLT_NAMES: Record<number, string> = {
 }
 const PAGE_SIZE = 20
 
-interface MarketRadarItem {
-  item_id: string
-  quality_filter: number | null
-  enchant_filter: number | null
-  name_ru: string | null
-  name_en: string | null
-  icon_path: string | null
+interface MarketRadarItem extends RadarCardItem {
   watchers_count: number
   new_watchers_24h: number
   avg_price_24h: number | null
@@ -49,6 +44,7 @@ interface MarketRadarResponse {
 
 export default function MobileMarketRadarPage() {
   const navigate = useNavigate()
+  const [selectedItem, setSelectedItem] = useState<MarketRadarItem | null>(null)
   const { showToast } = useToast()
   const hasAddon = useAuthStore(s => s.user?.has_market_radar_addon ?? false)
 
@@ -175,7 +171,11 @@ export default function MobileMarketRadarPage() {
                 footer={
                   <>
                     <Button variant="outlined" size="small" onClick={(e) => { e.stopPropagation(); navigate('/app/lots', { state: navState(it) }) }} sx={{ minHeight: 36 }}>Лоты</Button>
-                    <Button variant="outlined" size="small" onClick={(e) => { e.stopPropagation(); navigate('/app/monitoring', { state: navState(it) }) }} sx={{ minHeight: 36 }}>Карточка</Button>
+                    <Button variant="outlined" size="small" onClick={(e) => {
+                      e.stopPropagation()
+                      e.currentTarget.focus({ preventScroll: true })
+                      setSelectedItem(it)
+                    }} sx={{ minHeight: 36 }}>Карточка</Button>
                   </>
                 }
               />
@@ -194,6 +194,9 @@ export default function MobileMarketRadarPage() {
             onClick={() => { setPage(p => p + 1); window.scrollTo(0, 0) }}
             sx={{ minWidth: 44, minHeight: 40, display: 'grid', placeItems: 'center', color: tokens.text1, background: tokens.bg2, border: `1px solid ${tokens.border}`, borderRadius: '2px', cursor: 'pointer', '&:disabled': { opacity: 0.4 } }}>›</Box>
         </Box>
+      )}
+      {selectedItem && (
+        <RadarItemCard item={selectedItem} onClose={() => setSelectedItem(null)} />
       )}
     </Box>
   )
