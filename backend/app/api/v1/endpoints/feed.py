@@ -792,13 +792,14 @@ async def feed_filters(
     item_rows = (await db.execute(
         select(
             FeedLot.item_id, MasterItem.name_ru, MasterItem.name_en,
-            MasterItem.icon_path, MasterItem.category, func.count().label("lots_count"),
+            MasterItem.icon_path, MasterItem.category, MasterItem.is_skin,
+            func.count().label("lots_count"),
         )
         .join(MasterItem, MasterItem.item_id == FeedLot.item_id)
         .where(*conds)
         .group_by(
             FeedLot.item_id, MasterItem.name_ru, MasterItem.name_en,
-            MasterItem.icon_path, MasterItem.category,
+            MasterItem.icon_path, MasterItem.category, MasterItem.is_skin,
         )
         .order_by(func.count().desc(), FeedLot.item_id)
     )).all()
@@ -823,7 +824,7 @@ async def feed_filters(
     # некликабельным: значения вне FEED_GROUPS ручка /feed/lots отклоняет.
     categories: dict[str, int] = {}
     for row in item_rows:
-        group = feed_item_group(row.category, row.name_ru)
+        group = feed_item_group(row.category, row.name_ru, row.is_skin)
         if group is None:
             continue
         categories[group] = categories.get(group, 0) + row.lots_count

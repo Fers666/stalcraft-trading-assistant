@@ -96,6 +96,7 @@ ORM: SQLAlchemy 2.0 async. Миграции: Alembic.
 | `name_ru` | varchar(200) | Русское название |
 | `name_en` | varchar(200) | Английское название |
 | `category` | varchar(50) | Категория (напр. `artefact/biochemical`, `weapon/assault_rifle`) |
+| `is_skin` | bool, nullable | Ключ `name.key` в каталоге EXBO начинается с `item.style.`. `NULL` означает, что классификация ещё не записана. Миграция 0051 |
 | `bind_state` | varchar(30) | `status.state` из GitHub — **привязка**, НЕ торгуемость. Больше не источник статуса «появляется ли на аукционе» (заменён на `on_auction`, миграция 0036). Остаётся как метаданные GitHub и fallback для непроверенных предметов (`on_auction IS NULL`) в фильтре `/items` |
 | `icon_path` | varchar, nullable | Путь к иконке внутри каталога EXBO (напр. `/icons/artefact/electrophysical/9nd0.png`) либо локальный `/arsenal-icons/{item_id}.webp`. Полный URL собирает `iconUrl()` (`frontend/src/utils/i18n.ts`); `NULL` → фолбэк-буква в цвете качества |
 | `can_be_batch_traded` | bool | Можно ли торговать пачками (false для оружия, брони) |

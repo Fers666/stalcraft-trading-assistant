@@ -55,15 +55,17 @@ FEED_NAME_PATTERNS: dict[str, tuple[str, ...]] = {
 GROUP_ARTEFACT   = "artefact"
 GROUP_PARTS      = "parts"
 GROUP_PASS       = "pass"
+GROUP_SKINS      = "skins"
 
 # ПОРЯДОК = приоритет: предмет относится к первой подошедшей группе. Правила по
 # имени идут раньше категорийных, потому что именно они втягивают предмет в
 # набор независимо от ранга.
 FEED_GROUPS: tuple[str, ...] = (
-    GROUP_PARTS, GROUP_PASS, GROUP_ARTEFACT, *FEED_GEAR_CATEGORIES,
+    GROUP_SKINS, GROUP_PARTS, GROUP_PASS, GROUP_ARTEFACT, *FEED_GEAR_CATEGORIES,
 )
 
 FEED_GROUP_LABELS: dict[str, str] = {
+    GROUP_SKINS:  "Скины",
     GROUP_PARTS:  "Части",
     GROUP_PASS:   "Пропуска и премиум",
     GROUP_ARTEFACT: "Артефакты",
@@ -93,7 +95,9 @@ def class_case_sql(alias: str = "mi") -> str:
     )
 
 
-def feed_item_group(category: str | None, name_ru: str | None) -> str | None:
+def feed_item_group(
+    category: str | None, name_ru: str | None, is_skin: bool | None = None,
+) -> str | None:
     """
     Группа предмета (чип фильтра) или None, если предмет вне набора.
 
@@ -101,6 +105,9 @@ def feed_item_group(category: str | None, name_ru: str | None) -> str | None:
     которые УЖЕ дали строки в ленте, то есть ранговое правило прошли. Для
     отбора предметов существует feed_scope_clause().
     """
+    if is_skin:
+        return GROUP_SKINS
+
     name = name_ru or ""
     for group, patterns in FEED_NAME_PATTERNS.items():
         if any(_name_matches(name, pattern) for pattern in patterns):
@@ -142,10 +149,14 @@ def feed_group_clause(group: str) -> ColumnElement[bool]:
     категорийных исключены предметы, подходящие под шаблоны имени (они уже
     учтены в parts/pass, стоящих раньше в FEED_GROUPS).
     """
-    if group in FEED_NAME_PATTERNS:
-        return or_(*[_name_clause(pattern) for pattern in FEED_NAME_PATTERNS[group]])
+    if group == GROUP_SKINS:
+        return MasterItem.is_skin.is_(True)
 
-    not_named = not_(_any_name_clause())
+    not_skin = MasterItem.is_skin.is_not(True)
+    if group in FEED_NAME_PATTERNS:
+        return not_skin & or_(*[_name_clause(pattern) for pattern in FEED_NAME_PATTERNS[group]])
+
+    not_named = not_skin & not_(_any_name_clause())
     if group == GROUP_ARTEFACT:
         return MasterItem.category.like(f"{ARTEFACT_PREFIX}%") & not_named
     if group in FEED_GEAR_CATEGORIES:

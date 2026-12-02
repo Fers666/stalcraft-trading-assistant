@@ -60,6 +60,8 @@ def _parse_item(entry: dict) -> dict | None:
     lines = name_block.get("lines", {}) if isinstance(name_block, dict) else {}
     name_ru = lines.get("ru") or lines.get("en") or item_id
     name_en = lines.get("en") or name_ru
+    name_key = name_block.get("key") if isinstance(name_block, dict) else None
+    is_skin = isinstance(name_key, str) and name_key.startswith("item.style.")
 
     can_batch = top_category not in _SINGLE_CATEGORIES
     icon_path = entry.get("icon")  # "/icons/medicine/9mmq.png"
@@ -78,6 +80,7 @@ def _parse_item(entry: dict) -> dict | None:
         "color": color,
         "icon_path": icon_path,
         "bind_state": bind_state,
+        "is_skin": is_skin,
         "can_be_batch_traded": can_batch,
         "_data_path": data_path,   # служебное поле для дофетча, не пишем в БД
     }
@@ -164,6 +167,7 @@ async def sync_catalog(db: AsyncSession) -> dict:
             "category":            stmt.excluded.category,
             "color":               stmt.excluded.color,
             "icon_path":           stmt.excluded.icon_path,
+            "is_skin":             stmt.excluded.is_skin,
             "bind_state":          stmt.excluded.bind_state,
             "can_be_batch_traded": stmt.excluded.can_be_batch_traded,
             "last_updated":        stmt.excluded.last_updated,

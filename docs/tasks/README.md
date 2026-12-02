@@ -62,3 +62,5 @@
 | [fix-publish-signals-nonetype.md](fix-publish-signals-nonetype.md) | ✅ | 2026-06-28 | `_publish_signals` падал на `'NoneType' object is not iterable` |
 | [security-and-bugfix.md](security-and-bugfix.md) | ✅ | 2026-06-17 | 10 находок code review |
 | [redesign-monitoring-page.md](redesign-monitoring-page.md) | ⚠️ | 2026-06-16 | Редизайн «Избранного» под UI v4. **Устарело**: страница дважды переделана — Design v5 «Терминал» (07-18) и мобильная версия (07-29) |
+
+[Скины в «Ленте»](feed-skins.md)

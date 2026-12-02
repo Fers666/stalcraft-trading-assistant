@@ -152,7 +152,7 @@ export interface FeedFiltersResponse {
  * первыми — на них у ленты есть измеренная вероятность продажи.
  */
 export const FEED_GROUPS = [
-  'artefact', 'weapon', 'attachment', 'armor', 'backpacks', 'parts', 'pass',
+  'artefact', 'weapon', 'attachment', 'armor', 'backpacks', 'parts', 'pass', 'skins',
 ] as const
 export type FeedGroup = (typeof FEED_GROUPS)[number]
 
@@ -162,6 +162,7 @@ export const FEED_GROUP_LABELS: Record<FeedGroup, string> = {
   attachment: 'Обвесы',
   armor:      'Броня',
   backpacks:  'Рюкзаки',
+  skins:      'Скины',
   parts:      'Части',
   pass:       'Пропуска и премиум',
 }
